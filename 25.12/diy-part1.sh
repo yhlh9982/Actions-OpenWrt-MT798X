@@ -25,12 +25,12 @@ rm -rf feeds/luci/applications/luci-app-openclash
 git clone --depth=1 -b master https://github.com/vernesong/OpenClash.git package/custom/openclash
 
 # Nikki / Momo
-git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-nikki.git package/custom/nikki
+# git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-nikki.git package/custom/nikki
 
-git clone --depth=1 https://github.com/CHKayanami/OpenWrt-nikki-rs.git package/custom/nikki-rs
+# git clone --depth=1 https://github.com/CHKayanami/OpenWrt-nikki-rs.git package/custom/nikki-rs
 
-git clone --depth=1 https://github.com/user-7392/nikki-concord.git package/custom/nikki-concord
-# git clone --depth=1 -b smart-lgbm https://github.com/user-7392/nikki-concord.git package/custom/nikki-concord
+# git clone --depth=1 https://github.com/user-7392/nikki-concord.git package/custom/nikki-concord
+git clone --depth=1 -b smart-lgbm https://github.com/user-7392/nikki-concord.git package/custom/nikki-concord
 
 git clone --depth=1 https://github.com/nikkinikki-org/OpenWrt-momo.git package/custom/momo
 
