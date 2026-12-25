@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# custom/custom-s20.sh —— LEDE CLX S20 系列一键注入
+# Lede/custom-s20.sh —— LEDE CLX S20 系列一键注入
 #   S20L : LEDE 11d67ef 原生 DTS，仅加 supergateway 别名
 #   S20M : 复用 S20L DTSI，禁用 wifi
 #   S20P : 复用 S20L DTSI，加 GMAC1(phy7) + phy5 + MT7531 端口映射
 #
-# 用法（在 LEDE 源码根目录）: bash custom/custom-s20.sh
+# 用法（在 LEDE 源码根目录）: bash Lede/custom-s20.sh
 # 幂等；锚点找不到会 ERROR 退出。
 set -euo pipefail
 
