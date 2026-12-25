@@ -97,22 +97,6 @@ echo '# CONFIG_PACKAGE_luci-app-vlmcsd is not set' >> .config
 sed -i 's/192.168.1.1/192.168.30.1/g' package/base-files/files/bin/config_generate
 
 # 内核切换为 7.3
-# sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
-# 只用官方开关切 7.3
-if grep -q '^CONFIG_TESTING_KERNEL=y' .config; then
-    :
-elif grep -q '^# CONFIG_TESTING_KERNEL is not set' .config; then
-    sed -i 's/^# CONFIG_TESTING_KERNEL is not set$/CONFIG_TESTING_KERNEL=y/' .config
-else
-    echo 'CONFIG_TESTING_KERNEL=y' >> .config
-fi
-
-grep -q '^CONFIG_TESTING_KERNEL=y' .config || { echo "❌ CONFIG_TESTING_KERNEL 未开启"; exit 1; }
-grep -q '^KERNEL_TESTING_PATCHVER:=7.3' target/linux/x86/Makefile \
-    || { echo "❌ 这份 x86/Makefile 的 KERNEL_TESTING_PATCHVER 不是 7.3"; exit 1; }
-
-echo "== 内核选择 =="
-grep -n '^CONFIG_TESTING_KERNEL' .config
-grep -n '^KERNEL_.*PATCHVER' target/linux/x86/Makefile
+sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
 
 echo "✅ SSH2 配置完成。"
