@@ -97,6 +97,31 @@ echo '# CONFIG_PACKAGE_luci-app-vlmcsd is not set' >> .config
 sed -i 's/192.168.1.1/192.168.30.1/g' package/base-files/files/bin/config_generate
 
 # 内核切换为 7.3
-sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
+# sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
+
+# ===== 切 x86 内核到 7.3：官方开关 + 双保险 + 自检 =====
+X86_MK="target/linux/x86/Makefile"
+[ -f "$X86_MK" ] || { echo "❌ 找不到 $X86_MK"; exit 1; }
+
+# 1) 官方方式：开启 testing kernel（x86 的 KERNEL_TESTING_PATCHVER 已是 7.3）
+if grep -q '^CONFIG_TESTING_KERNEL=y' .config; then
+    :
+elif grep -q '^# CONFIG_TESTING_KERNEL is not set' .config; then
+    sed -i 's/^# CONFIG_TESTING_KERNEL is not set$/CONFIG_TESTING_KERNEL=y/' .config
+else
+    echo 'CONFIG_TESTING_KERNEL=y' >> .config
+fi
+
+# 2) 可选双保险：把默认 patchver 也改掉（想只用 way1 可删）
+# sed -i -E 's/^(KERNEL_PATCHVER)[[:space:]]*:=[[:space:]]*.*/\1:=7.3/' "$X86_MK"
+
+# 3) 断言：不到位就让构建直接失败
+grep -q '^KERNEL_PATCHVER:=7.3' "$X86_MK" || { echo "❌ KERNEL_PATCHVER 未改成 7.3"; exit 1; }
+grep -q '^CONFIG_TESTING_KERNEL=y' .config || { echo "❌ CONFIG_TESTING_KERNEL 未开启"; exit 1; }
+[ -f target/linux/x86/config-7.3 ] || { echo "❌ 缺少 target/linux/x86/config-7.3"; exit 1; }
+
+echo "== 内核选择 =="
+grep -E '^KERNEL_(TESTING_)?PATCHVER' "$X86_MK"
+grep -E '^CONFIG_TESTING_KERNEL' .config
 
 echo "✅ SSH2 配置完成。"
