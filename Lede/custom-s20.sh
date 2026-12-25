@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Lede/custom-s20.sh —— LEDE CLX S20 系列一键注入
-#   S20L : LEDE 11d67ef 原生 DTS，仅加 supergateway 别名
-#   S20M : 复用 S20L DTSI，禁用 wifi
-#   S20P : 复用 S20L DTSI，加 GMAC1(phy7) + phy5 + MT7531 端口映射
+# custom/custom-s20.sh —— LEDE CLX S20 系列一键注入
+#   S20L : LEDE 11d67ef 原生 dtsi/dts，只加 supergateway 别名
+#   S20M : 复用 S20L dtsi，禁用 wifi，补 serial0 alias + usb
+#   S20P : 复用 S20L dtsi，加 GMAC1(phy7) + phy5 + MT7531 端口映射 + serial0/usb
 #
-# 用法（在 LEDE 源码根目录）: bash Lede/custom-s20.sh
-# 幂等；锚点找不到会 ERROR 退出。
+# 用法（在 LEDE 源码根目录）: bash custom/custom-s20.sh
+# 幂等；锚点/文件状态不符会 ERROR 退出。
 set -euo pipefail
 
 TOP=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
@@ -21,42 +21,58 @@ S20P_DTS=$DTS/mt7986a-clx-s20p.dts
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 [ -d "$DTS" ] && [ -f "$MK" ] && [ -f "$UP" ] || die "不是 LEDE 源码根目录 ($TOP)"
-{ [ -f "$S20L_DTS" ] || [ -f "$S20L_DTSI" ]; } || die "找不到 mt7986a-clx-s20l.dts（基线需含 LEDE 11d67ef CLX S20L）"
+{ [ -f "$S20L_DTS" ] || [ -f "$S20L_DTSI" ]; } || die "找不到 mt7986a-clx-s20l.dts/.dtsi（基线需含 LEDE 11d67ef CLX S20L）"
 
-# ---------------------------------------------------------------- 1. S20L 拆分
-echo "[1/5] S20L: .dts -> .dtsi + 薄 .dts"
-if [ -f "$S20L_DTS" ] && [ ! -f "$S20L_DTSI" ]; then
-  python3 - "$S20L_DTS" "$S20L_DTSI" <<'PY'
-import re, sys
-src = open(sys.argv[1], encoding="utf-8").read()
-src = re.sub(r"^\s*/dts-v1/;\s*\n", "", src, count=1, flags=re.M)
-if "/dts-v1/" in src:
-    sys.exit("ERROR: dtsi 里仍有 /dts-v1/")
-open(sys.argv[2], "w", encoding="utf-8").write(src)
-PY
-  rm -f "$S20L_DTS"
-fi
+# ---------------------------------------------------------------- 1. S20L 归一化
+echo "[1/5] S20L: 归一化为 .dtsi(公共) + 薄 .dts(含 supergateway,s20l)"
+python3 - "$S20L_DTS" "$S20L_DTSI" <<'PY'
+import os, re, sys
 
-if [ ! -f "$S20L_DTS" ]; then
-  python3 - "$S20L_DTSI" "$S20L_DTS" <<'PY'
-import re, sys
-src = open(sys.argv[1], encoding="utf-8").read()
-m = re.search(r'compatible\s*=\s*([^;]*"clx,s20l"[^;]*);', src)
-compat = m.group(1).strip() if m else '"clx,s20l", "mediatek,mt7986a"'
-if '"supergateway,s20l"' not in compat:
-    compat = compat.replace('"clx,s20l"', '"clx,s20l", "supergateway,s20l"', 1)
-m = re.search(r'model\s*=\s*([^;]*"CLX S20L"[^;]*);', src)
-model = m.group(1).strip() if m else '"CLX S20L"'
-open(sys.argv[2], "w", encoding="utf-8").write(
-    "// SPDX-License-Identifier: GPL-2.0-or-later OR MIT\n\n"
-    "/dts-v1/;\n"
-    '#include "mt7986a-clx-s20l.dtsi"\n\n'
-    "/ {\n"
-    f"\tmodel = {model};\n"
-    f"\tcompatible = {compat};\n"
-    "};\n")
+dts, dtsi = sys.argv[1], sys.argv[2]
+
+if os.path.isfile(dtsi):
+    base = open(dtsi, encoding="utf-8").read()
+    print("  已有 .dtsi，沿用")
+else:
+    base = open(dts, encoding="utf-8").read()
+    base = re.sub(r"^\s*/dts-v1/;\s*\n", "", base, count=1, flags=re.M)
+    open(dtsi, "w", encoding="utf-8").write(base)
+    print("  已从 .dts 拆出 .dtsi")
+
+if re.search(r"^\s*/dts-v1/;", base, re.M):          # dtsi 不能带 /dts-v1/;
+    base = re.sub(r"^\s*/dts-v1/;\s*\n", "", base, count=1, flags=re.M)
+    open(dtsi, "w", encoding="utf-8").write(base)
+
+cur = open(dts, encoding="utf-8").read() if os.path.isfile(dts) else ""
+
+if '#include "mt7986a-clx-s20l.dtsi"' in cur:
+    # 已经是薄包装（LEDE 上游自带或上次跑过）→ 只就地补 compatible，保留 aliases/leds/usb
+    if '"supergateway,s20l"' not in cur:
+        new = cur.replace('"clx,s20l"', '"clx,s20l", "supergateway,s20l"', 1)
+        if new == cur:
+            sys.exit('ERROR: wrapper 里找不到 "clx,s20l" compatible，请检查 ' + dts)
+        open(dts, "w", encoding="utf-8").write(new)
+        print("  已就地补 wrapper 的 compatible")
+    else:
+        print("  wrapper 已含 supergateway,s20l，跳过")
+else:
+    # 原始整份 .dts（内容已在 .dtsi）→ 写薄包装
+    m = re.search(r'compatible\s*=\s*([^;]*"clx,s20l"[^;]*);', base)
+    compat = m.group(1).strip() if m else '"clx,s20l", "mediatek,mt7986a"'
+    if '"supergateway,s20l"' not in compat:
+        compat = compat.replace('"clx,s20l"', '"clx,s20l", "supergateway,s20l"', 1)
+    m = re.search(r'model\s*=\s*([^;]*"CLX S20L"[^;]*);', base)
+    model = m.group(1).strip() if m else '"CLX S20L"'
+    open(dts, "w", encoding="utf-8").write(
+        "// SPDX-License-Identifier: GPL-2.0-or-later OR MIT\n\n"
+        "/dts-v1/;\n"
+        '#include "mt7986a-clx-s20l.dtsi"\n\n'
+        "/ {\n"
+        f"\tmodel = {model};\n"
+        f"\tcompatible = {compat};\n"
+        "};\n")
+    print("  已写薄 .dts 包装（含 supergateway,s20l）")
 PY
-fi
 
 # ---------------------------------------------------------------- 2. S20M DTS
 echo "[2/5] 写 mt7986a-clx-s20m.dts"
@@ -69,10 +85,24 @@ cat > "$S20M_DTS" <<'EOF'
 / {
 	model = "CLX S20M";
 	compatible = "clx,s20m", "supergateway,s20m", "mediatek,mt7986a";
+
+	aliases {
+		serial0 = &uart0;
+	};
 };
 
 &wifi {
 	status = "disabled";
+};
+
+&ssusb {
+	vusb33-supply = <&reg_3p3v>;
+	vbus-supply = <&reg_5v>;
+	status = "okay";
+};
+
+&usb_phy {
+	status = "okay";
 };
 EOF
 
@@ -91,6 +121,7 @@ cat > "$S20P_DTS" <<'EOF'
 	compatible = "clx,s20p", "supergateway,s20p", "mediatek,mt7986a";
 
 	aliases {
+		serial0 = &uart0;
 		label-mac-device = &gmac1;
 	};
 };
@@ -152,6 +183,16 @@ cat > "$S20P_DTS" <<'EOF'
 			phy-handle = <&phy5>;
 		};
 	};
+};
+
+&ssusb {
+	vusb33-supply = <&reg_3p3v>;
+	vbus-supply = <&reg_5v>;
+	status = "okay";
+};
+
+&usb_phy {
+	status = "okay";
 };
 EOF
 
@@ -252,12 +293,13 @@ PY
 
 # ---------------------------------------------------------------- 复核
 grep -q 'supergateway,s20l' "$S20L_DTS" || die "s20l wrapper 未含 supergateway,s20l"
-grep -q '^define Device/clx_s20m' "$MK"  || die "filogic.mk 缺 clx_s20m"
-grep -q '^define Device/clx_s20p' "$MK"  || die "filogic.mk 缺 clx_s20p"
+grep -q 'serial0 = &uart0;' "$S20M_DTS" || die "s20m dts 缺 serial0 alias"
+grep -q 'serial0 = &uart0;' "$S20P_DTS" || die "s20p dts 缺 serial0 alias"
+grep -q '^define Device/clx_s20m' "$MK" || die "filogic.mk 缺 clx_s20m"
+grep -q '^define Device/clx_s20p' "$MK" || die "filogic.mk 缺 clx_s20p"
 [ "$(grep -c 'clx,s20m' "$UP")" -eq 2 ] || die "platform.sh clx,s20m 不是 2 处"
 [ "$(grep -c 'clx,s20p' "$UP")" -eq 2 ] || die "platform.sh clx,s20p 不是 2 处"
 
 echo
 git status --short 2>/dev/null || true
 echo "OK: 注入完成。下一步 ./scripts/feeds update -a && ./scripts/feeds install -a && make defconfig && make -j\$(nproc) V=s"
-
