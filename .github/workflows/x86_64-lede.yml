@@ -99,15 +99,6 @@ jobs:
         df -hT "$PWD"
         git clone "$REPO_URL" -b "$REPO_BRANCH" --single-branch --depth=1 openwrt
         ln -sf /workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
-
-    # =========================================================
-    # 2.5 切换 x86 内核到 7.3
-    # =========================================================
-    - name: Switch x86 kernel to 7.3
-      working-directory: /workdir/openwrt
-      run: |
-        sed -i -E 's/^KERNEL_PATCHVER[[:space:]]*:?=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
-        grep -nE '^KERNEL_(TESTING_)?PATCHVER' target/linux/x86/Makefile
         
     # =========================================================
     # 3. 更新并安装 Feeds
