@@ -97,6 +97,6 @@ echo '# CONFIG_PACKAGE_luci-app-vlmcsd is not set' >> .config
 sed -i 's/192.168.1.1/192.168.30.1/g' package/base-files/files/bin/config_generate
 
 # 内核切换为 7.3
-sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
+# sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
 
 echo "✅ SSH2 配置完成。"
