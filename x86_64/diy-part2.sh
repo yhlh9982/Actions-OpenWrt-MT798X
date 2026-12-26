@@ -96,7 +96,47 @@ echo '# CONFIG_PACKAGE_luci-app-vlmcsd is not set' >> .config
 # 修改默认 IP (192.168.30.1)
 sed -i 's/192.168.1.1/192.168.30.1/g' package/base-files/files/bin/config_generate
 
-# 内核切换为 7.3
-# sed -i 's/^KERNEL_PATCHVER:=.*/KERNEL_PATCHVER:=7.3/' target/linux/x86/Makefile
+# ---------------------------------------------------------
+# 内核版本查看
+# ---------------------------------------------------------
+
+KMAKE="target/linux/x86/Makefile"
+
+echo "=========================================="
+echo ">>> 内核配置检查 ($KMAKE)"
+echo "=========================================="
+grep -nE '^KERNEL_(TESTING_)?PATCHVER' "$KMAKE" || true
+
+# 判断实际生效的是哪个（和 include/kernel-version.mk 的规则一致）
+if grep -q '^CONFIG_TESTING_KERNEL=y' .config 2>/dev/null; then
+    KVER=$(sed -nE 's/^KERNEL_TESTING_PATCHVER[[:space:]]*:?=[[:space:]]*//p' "$KMAKE")
+    KMODE="testing"
+else
+    KVER=$(sed -nE 's/^KERNEL_PATCHVER[[:space:]]*:?=[[:space:]]*//p' "$KMAKE")
+    KMODE="default"
+fi
+
+echo ">>> 生效 KERNEL_PATCHVER = ${KVER:-<读取失败>}  (来源: $KMODE)"
+echo "::notice title=Kernel::KERNEL_PATCHVER=${KVER} ($KMODE)"
+
+# 如果存在 include/kernel-<ver>，顺便把具体 Linux 版本号打出来
+if [ -n "$KVER" ] && [ -f "include/kernel-$KVER" ]; then
+    LVER=$(sed -nE 's/^LINUX_VERSION-[^[:space:]]+[[:space:]]*=[[:space:]]*//p' "include/kernel-$KVER" | head -n1)
+    echo ">>> Linux 版本 = ${LVER:-unknown}"
+    echo "::notice title=Kernel::Linux ${LVER:-unknown}"
+else
+    echo "⚠️ 未找到 include/kernel-$KVER（仓库可能没有 $KVER 的配套文件）"
+fi
+
+# Actions 运行摘要页（Actions 页面 → Summary）
+{
+    echo "### 内核版本"
+    echo ""
+    echo "| 项 | 值 |"
+    echo "|---|---|"
+    echo "| KERNEL_PATCHVER | \`${KVER}\` |"
+    echo "| 来源 | $KMODE |"
+    echo "| Linux | \`${LVER:-unknown}\` |"
+} >> "$GITHUB_STEP_SUMMARY"
 
 echo "✅ SSH2 配置完成。"
